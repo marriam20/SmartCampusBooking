@@ -5,6 +5,10 @@ import java.awt.event.*;
 
 public class MainDashboard extends JFrame implements ActionListener {
 
+    // One booking service shared by every "Find Rooms" window,
+    // so bookings are kept while the application is running.
+    private static final BookingService BOOKING_SERVICE = BookingService.withSampleRooms();
+
     private JButton profileButton;
     private JButton logoutButton;
 
@@ -31,7 +35,7 @@ public class MainDashboard extends JFrame implements ActionListener {
 
         // Open room filtering window
         findRoomsButton.addActionListener(e -> {
-            new RoomFiltering().setVisible(true);
+            new RoomFiltering(BOOKING_SERVICE).setVisible(true);
         });
 
         profileButton.addActionListener(this);

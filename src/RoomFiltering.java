@@ -2,36 +2,37 @@
 import javax.swing.*;
 import java.awt.*;
 import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * "Find Rooms" window.
+ *
+ * Refactored: the booking rules now live in BookingService. This class only
+ * handles the user interface and shows messages for the results.
+ */
 public class RoomFiltering extends JFrame {
+
+    private final BookingService bookingService;
 
     private JComboBox<String> roomTypeBox;
     private DefaultListModel<String> roomListModel;
     private JList<String> roomList;
 
-    // Shared room data
-    private static ArrayList<String[]> rooms = new ArrayList<>();
-
-    // Store bookings made by the user
-    private static ArrayList<String> myBookings = new ArrayList<>();
-
-    private ArrayList<String[]> displayedRooms = new ArrayList<>();
+    // Rooms currently shown in the list, in the same order as the list rows
+    private List<Room> displayedRooms = new ArrayList<>();
 
     public RoomFiltering() {
+        this(BookingService.withSampleRooms());
+    }
+
+    public RoomFiltering(BookingService bookingService) {
+
+        this.bookingService = bookingService;
 
         setTitle("Smart Campus Booking - Find Rooms");
         setSize(550, 420);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setLocationRelativeTo(null);
-
-        // Sample room data
-        if (rooms.isEmpty()) {
-            rooms.add(new String[]{"Study Room 1", "Study Room", "Available"});
-            rooms.add(new String[]{"Study Room 2", "Study Room", "Booked"});
-            rooms.add(new String[]{"Meeting Room 1", "Meeting Room", "Available"});
-            rooms.add(new String[]{"Meeting Room 2", "Meeting Room", "Available"});
-            rooms.add(new String[]{"Computer Lab 1", "Computer Lab", "Booked"});
-        }
 
         JPanel panel = new JPanel(new BorderLayout(10, 10));
         panel.setBorder(
@@ -44,7 +45,7 @@ public class RoomFiltering extends JFrame {
         JLabel filterLabel = new JLabel("Filter by room type:");
 
         String[] roomTypes = {
-            "All Rooms",
+            BookingService.ALL_ROOMS,
             "Study Room",
             "Meeting Room",
             "Computer Lab"
@@ -93,21 +94,12 @@ public class RoomFiltering extends JFrame {
     private void filterRooms() {
 
         roomListModel.clear();
-        displayedRooms.clear();
 
         String selectedType = (String) roomTypeBox.getSelectedItem();
+        displayedRooms = bookingService.filterByType(selectedType);
 
-        for (String[] room : rooms) {
-
-            if (selectedType.equals("All Rooms")
-                    || room[1].equals(selectedType)) {
-
-                displayedRooms.add(room);
-
-                roomListModel.addElement(
-                    room[0] + " | " + room[1] + " | " + room[2]
-                );
-            }
+        for (Room room : displayedRooms) {
+            roomListModel.addElement(room.toString());
         }
     }
 
@@ -121,36 +113,35 @@ public class RoomFiltering extends JFrame {
             return;
         }
 
-        String[] selectedRoom = displayedRooms.get(selectedIndex);
+        Room selectedRoom = displayedRooms.get(selectedIndex);
 
-        if (selectedRoom[2].equals("Booked")) {
+        if (selectedRoom.isBooked()) {
             JOptionPane.showMessageDialog(this, "This room is already booked.");
             return;
         }
 
         int choice = JOptionPane.showConfirmDialog(
             this,
-            "Do you want to book " + selectedRoom[0] + "?",
+            "Do you want to book " + selectedRoom.getName() + "?",
             "Confirm Booking",
             JOptionPane.YES_NO_OPTION
         );
 
         if (choice == JOptionPane.YES_OPTION) {
-
-            selectedRoom[2] = "Booked";
-
-            // Save booking
-            myBookings.add(selectedRoom[0]);
-
-            // Show booking confirmation
-            new BookingConfirmation(selectedRoom[0]).setVisible(true);
-
+            try {
+                bookingService.bookRoom(selectedRoom.getName());
+                new BookingConfirmation(selectedRoom.getName()).setVisible(true);
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage());
+            }
             filterRooms();
         }
     }
 
     // View existing bookings
     private void viewBookings() {
+
+        List<String> myBookings = bookingService.getMyBookings();
 
         if (myBookings.isEmpty()) {
             JOptionPane.showMessageDialog(
@@ -176,6 +167,8 @@ public class RoomFiltering extends JFrame {
 
     // Cancel an existing booking
     private void cancelBooking() {
+
+        List<String> myBookings = bookingService.getMyBookings();
 
         if (myBookings.isEmpty()) {
             JOptionPane.showMessageDialog(
@@ -207,22 +200,15 @@ public class RoomFiltering extends JFrame {
         );
 
         if (confirm == JOptionPane.YES_OPTION) {
-
-            myBookings.remove(selectedBooking);
-
-            // Update room availability
-            for (String[] room : rooms) {
-                if (room[0].equals(selectedBooking)) {
-                    room[2] = "Available";
-                    break;
-                }
+            try {
+                bookingService.cancelBooking(selectedBooking);
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Booking cancelled successfully."
+                );
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage());
             }
-
-            JOptionPane.showMessageDialog(
-                this,
-                "Booking cancelled successfully."
-            );
-
             filterRooms();
         }
     }
